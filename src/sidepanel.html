@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Workflow Recorder</title>
+    <link rel="stylesheet" href="./sidepanel.css" />
+  </head>
+  <body>
+    <main class="panel">
+      <header class="header">
+        <div>
+          <h1>Workflow Recorder</h1>
+          <p id="origin" class="muted">No active tab</p>
+        </div>
+        <span id="statusBadge" class="badge idle">Idle</span>
+      </header>
+
+      <section id="notice" class="notice hidden" role="status" aria-live="polite">
+        <strong id="noticeTitle">Recorder needs attention</strong>
+        <p id="noticeMessage">Reload the target page, then restart the workflow if needed.</p>
+      </section>
+
+      <section class="section">
+        <label class="label" for="workflowName">Workflow name</label>
+        <input id="workflowName" class="input" type="text" placeholder="Book Flight" />
+        <div class="actions">
+          <button id="startBtn" class="button primary">Start</button>
+          <button id="stopBtn" class="button" disabled>Stop</button>
+        </div>
+      </section>
+
+      <section class="section stats" aria-label="Recorded metadata views">
+        <button id="timelineViewBtn" class="stat-card active" type="button">
+          <span class="stat-label">Timeline</span>
+          <strong id="timelineCount">0</strong>
+        </button>
+        <button id="hostsViewBtn" class="stat-card" type="button">
+          <span class="stat-label">Hosts</span>
+          <strong id="hostCount">0</strong>
+        </button>
+      </section>
+
+      <section id="dataSection" class="section">
+        <div class="section-title">
+          <h2 id="dataTitle">Timeline</h2>
+          <button id="selectAllBtn" class="link-button hidden">Select all</button>
+        </div>
+        <p id="dataHint" class="muted">Recorded UI events and API calls appear here in capture order.</p>
+        <div id="treeList" class="tree-list"></div>
+      </section>
+
+      <section class="section danger-zone">
+        <button id="exportBtn" class="button primary full">Export metadata</button>
+        <button id="deleteBtn" class="button subtle">Delete current session</button>
+      </section>
+    </main>
+    <script src="./sidepanel.js"></script>
+  </body>
+</html>
