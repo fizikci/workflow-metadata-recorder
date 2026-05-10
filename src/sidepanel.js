@@ -13,6 +13,7 @@ const hostsViewBtn = document.getElementById("hostsViewBtn");
 const dataTitle = document.getElementById("dataTitle");
 const dataHint = document.getElementById("dataHint");
 const treeList = document.getElementById("treeList");
+const timelineSearch = document.getElementById("timelineSearch");
 const noticeEl = document.getElementById("notice");
 const noticeTitleEl = document.getElementById("noticeTitle");
 const noticeMessageEl = document.getElementById("noticeMessage");
@@ -138,10 +139,12 @@ function renderActiveView() {
   if (activeView === "timeline") {
     dataTitle.textContent = "Timeline";
     dataHint.textContent = "";
+    timelineSearch.classList.remove("hidden");
     renderTimeline(filteredTimeline());
   }
 
   if (activeView === "hosts") {
+    timelineSearch.classList.add("hidden");
     dataTitle.textContent = "Hosts";
     dataHint.textContent = "Uncheck noisy hosts before exporting. Unchecked hosts are remembered for this SaaS origin.";
     renderHosts(currentSummary?.hosts ?? []);
@@ -185,13 +188,27 @@ function timelineDetail(event) {
   };
 }
 
+function matchesSearch(item, keyword) {
+  if (!keyword) return true;
+  return JSON.stringify(timelineDetail(item)).toLowerCase().includes(keyword);
+}
+
 function renderTimeline(items) {
   treeList.replaceChildren();
+  const keyword = timelineSearch.value.trim().toLowerCase();
+  const visible = items.filter((item) => matchesSearch(item, keyword));
 
   if (items.length === 0) {
     treeList.append(emptyState("No data recorded yet."));
     return;
   }
+
+  if (visible.length === 0) {
+    treeList.append(emptyState("No items match your search."));
+    return;
+  }
+
+  items = visible;
 
   items.forEach((item, index) => {
     const details = document.createElement("details");
@@ -208,7 +225,19 @@ function renderTimeline(items) {
     meta.className = "tree-meta";
     meta.textContent = item.type === "api.call" ? item.hostname : item.type;
 
-    summary.append(title, meta);
+    const trashBtn = document.createElement("button");
+    trashBtn.className = "timeline-delete-btn";
+    trashBtn.title = "Delete this event";
+    trashBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
+    trashBtn.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      event.preventDefault();
+      const tab = await getActiveTab();
+      await sendMessage({ type: "deleteTimelineEvent", tabId: tab?.id, tabUrl: tab?.url, eventId: item.id });
+      await refresh();
+    });
+
+    summary.append(title, meta, trashBtn);
     details.append(summary, renderJsonTree(timelineDetail(item)));
     treeList.append(details);
   });
@@ -465,6 +494,10 @@ selectAllBtn.addEventListener("click", async () => {
   renderTimelineCount();
   await Promise.all(hostnames.map((hostname) => persistHostSelection(hostname, true)));
   await refresh();
+});
+
+timelineSearch.addEventListener("input", () => {
+  if (activeView === "timeline") renderTimeline(filteredTimeline());
 });
 
 timelineViewBtn.addEventListener("click", () => setActiveView("timeline"));

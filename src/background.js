@@ -501,6 +501,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       return { ok: true };
     }
+    if (message.type === "deleteTimelineEvent") {
+      const active = await activeSessionForTabOrUrl(message.tabId, message.tabUrl);
+      if (active) {
+        await tx("events", "readwrite", (store) => store.delete(message.eventId));
+      }
+      return { ok: true };
+    }
     return { ok: false };
   })()
     .then(sendResponse)

@@ -279,13 +279,37 @@ h2 {
   cursor: pointer;
   display: grid;
   gap: 8px;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   min-height: 34px;
   padding: 7px 8px;
 }
 
+.timeline-search {
+  margin-bottom: 8px;
+  margin-top: 6px;
+}
+
+.timeline-delete-btn {
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: #94a3b8;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 3px;
+  transition: color 0.15s, background 0.15s;
+}
+
+.timeline-delete-btn:hover {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
 .host-tree-item .tree-summary {
   grid-template-columns: auto minmax(0, 1fr) auto;
+  /* host items have checkbox + title + meta, no delete button */
 }
 
 .tree-title {
