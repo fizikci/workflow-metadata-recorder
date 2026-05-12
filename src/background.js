@@ -165,6 +165,14 @@ function hostnameFromUrl(url) {
   }
 }
 
+function pathnameFromUrl(url) {
+  try {
+    return new URL(url).pathname;
+  } catch (_error) {
+    return url;
+  }
+}
+
 function domainFromHostname(hostname) {
   if (!hostname) return null;
   const normalized = hostname.toLowerCase();
@@ -290,7 +298,7 @@ function buildToolCandidate(session, timeline) {
 
   const observedApiCalls = timeline
     .filter((event) => event.type === "api.call")
-    .map((event) => `${event.method} ${event.path}`);
+    .map((event) => `${event.method} ${pathnameFromUrl(event.url)}`);
 
   return {
     name: session.workflowSlug,
@@ -300,14 +308,12 @@ function buildToolCandidate(session, timeline) {
   };
 }
 
-function redactionSummary(timeline) {
-  let count = 0;
-  for (const event of timeline) {
-    if (event.type !== "api.call") continue;
-    count += event.request?.redactions?.length || 0;
-    count += event.response?.redactions?.length || 0;
-  }
-  return { redactionCount: count };
+function stripInternalFields({ sessionId, sequence, ...event }) {
+  return event;
+}
+
+function stripSummaryFields({ sessionId, ...event }) {
+  return event;
 }
 
 async function summaryForTab(tabId, url) {
@@ -341,7 +347,7 @@ async function summaryForTab(tabId, url) {
   for (const event of events) {
     if (event.type === "api.call") {
       apiCallCount += 1;
-      hostCounts.set(event.hostname, (hostCounts.get(event.hostname) || 0) + 1);
+      hostCounts.set(hostnameFromUrl(event.url), (hostCounts.get(hostnameFromUrl(event.url)) || 0) + 1);
     }
     if (event.type?.startsWith("ui.")) uiEventCount += 1;
   }
@@ -357,8 +363,8 @@ async function summaryForTab(tabId, url) {
     hosts: Array.from(hostCounts, ([hostname, count]) => ({ hostname, count })).sort((a, b) =>
       a.hostname.localeCompare(b.hostname)
     ),
-    uiEvents: events.filter((event) => event.type?.startsWith("ui.")),
-    apiCalls: events.filter((event) => event.type === "api.call"),
+    uiEvents: events.filter((event) => event.type?.startsWith("ui.")).map(stripSummaryFields),
+    apiCalls: events.filter((event) => event.type === "api.call").map(stripSummaryFields),
     excludedHostnames: excludedHostnamesForKey(filters, sessionDomain(session), session.pageOrigin)
   };
 }
@@ -422,7 +428,7 @@ async function contentRecordingState(tabId, url) {
 }
 
 async function storeTimelineEvent(tabId, event) {
-  const active = await activeSessionForTabOrUrl(tabId, event.url || event.correlation?.routeAtCall);
+  const active = await activeSessionForTabOrUrl(tabId, event.url);
   if (!active) return;
 
   const session = await getOne("sessions", active.sessionId);
@@ -430,7 +436,7 @@ async function storeTimelineEvent(tabId, event) {
 
   if (event.type === "api.call") {
     const filters = await getHostFilters();
-    if (isExcludedHostnameForSession(session, event.hostname, filters)) {
+    if (isExcludedHostnameForSession(session, hostnameFromUrl(event.url), filters)) {
       return;
     }
   }
@@ -448,11 +454,13 @@ async function exportSession(tabId, url, includedHostnames) {
   const session = await getOne("sessions", active.sessionId);
   const events = await getEvents(session.id);
   const included = new Set(includedHostnames);
-  const allHosts = Array.from(new Set(events.filter((event) => event.type === "api.call").map((event) => event.hostname)));
+  const allHosts = Array.from(new Set(events.filter((event) => event.type === "api.call").map((event) => hostnameFromUrl(event.url))));
   const newlyExcluded = allHosts.filter((hostname) => !included.has(hostname));
   await addExcludedHostnames(sessionDomain(session), newlyExcluded);
 
-  const timeline = events.filter((event) => event.type !== "api.call" || included.has(event.hostname));
+  const timeline = events
+    .filter((event) => event.type !== "api.call" || included.has(hostnameFromUrl(event.url)))
+    .map(stripInternalFields);
   const metadata = {
     workflow: {
       name: session.workflowName,
@@ -464,7 +472,6 @@ async function exportSession(tabId, url, includedHostnames) {
     },
     excludedHostnamesApplied: newlyExcluded,
     timeline,
-    redactionSummary: redactionSummary(timeline),
     toolCandidate: buildToolCandidate(session, timeline)
   };
 

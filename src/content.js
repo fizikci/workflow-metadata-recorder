@@ -1,7 +1,6 @@
 let recording = false;
 let recordingStateResolved = false;
 let hookInjected = false;
-let lastUiEvent = null;
 let pendingApiCalls = [];
 let extensionContextInvalidated = false;
 
@@ -147,7 +146,6 @@ function recordPageLoad(reason) {
       label: "page-load"
     }
   };
-  lastUiEvent = event;
   sendTimelineEvent(event);
 }
 
@@ -160,7 +158,6 @@ function recordUiEvent(type, target) {
     label: elementLabel(target),
     element: describeElement(target)
   };
-  lastUiEvent = event;
   sendTimelineEvent(event);
 }
 
@@ -174,22 +171,6 @@ function recordNavigation(reason) {
   });
 }
 
-function correlateApiCall(apiCall) {
-  return {
-    ...apiCall,
-    correlation: lastUiEvent
-      ? {
-          previousUiEventId: lastUiEvent.id,
-          previousUiLabel: lastUiEvent.label,
-          timeSincePreviousUiMs: Math.max(0, Date.now() - Date.parse(lastUiEvent.timestamp)),
-          routeAtCall: location.href
-        }
-      : {
-          routeAtCall: location.href
-        }
-  };
-}
-
 function handleApiCall(apiCall) {
   if (!recordingStateResolved && !recording) {
     pendingApiCalls.push(apiCall);
@@ -197,14 +178,14 @@ function handleApiCall(apiCall) {
   }
 
   if (!recording) return;
-  sendTimelineEvent(correlateApiCall(apiCall));
+  sendTimelineEvent(apiCall);
 }
 
 function flushPendingApiCalls() {
   const calls = pendingApiCalls;
   pendingApiCalls = [];
   for (const apiCall of calls) {
-    sendTimelineEvent(correlateApiCall(apiCall));
+    sendTimelineEvent(apiCall);
   }
 }
 

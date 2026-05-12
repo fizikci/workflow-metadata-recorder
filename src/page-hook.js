@@ -36,43 +36,6 @@
     return output;
   }
 
-  function shapeOf(value, depth = 0) {
-    if (depth > 5) return "unknown";
-    if (value === null) return "null";
-    if (Array.isArray(value)) {
-      return value.length ? [shapeOf(value[0], depth + 1)] : [];
-    }
-    if (typeof value === "object") {
-      const shaped = {};
-      for (const [key, nested] of Object.entries(value).slice(0, 80)) {
-        shaped[key] = shapeOf(nested, depth + 1);
-      }
-      return shaped;
-    }
-    return typeof value;
-  }
-
-  function redactValue(value, redactions, path = "") {
-    if (value === null || value === undefined) return value;
-    if (Array.isArray(value)) {
-      return value.map((item, index) => redactValue(item, redactions, `${path}[${index}]`));
-    }
-    if (typeof value === "object") {
-      const output = {};
-      for (const [key, nested] of Object.entries(value)) {
-        const nextPath = path ? `${path}.${key}` : key;
-        if (sensitiveFieldPattern.test(key)) {
-          output[key] = "[REDACTED]";
-          redactions.push({ path: nextPath, reason: "sensitive-field-name" });
-        } else {
-          output[key] = redactValue(nested, redactions, nextPath);
-        }
-      }
-      return output;
-    }
-    return value;
-  }
-
   function parseMaybeJson(text) {
     if (!text) return undefined;
     try {
@@ -83,14 +46,7 @@
   }
 
   function bodyMetadataFromText(text) {
-    const redactions = [];
-    const parsed = parseMaybeJson(text);
-    const body = redactValue(parsed, redactions);
-    return {
-      body,
-      bodyShape: typeof body === "string" ? "string" : shapeOf(body),
-      redactions
-    };
+    return { body: parseMaybeJson(text) };
   }
 
   function queryFromUrl(url) {
@@ -112,14 +68,9 @@
     return query;
   }
 
-  function urlParts(input) {
+  function resolveUrl(input) {
     const rawUrl = typeof input === "string" ? input : input?.url;
-    const parsed = new URL(rawUrl, location.href);
-    return {
-      url: parsed.href,
-      hostname: parsed.hostname,
-      path: parsed.pathname
-    };
+    return new URL(rawUrl, location.href).href;
   }
 
   function shouldSilenceTelemetryFetch(input) {
@@ -182,7 +133,7 @@
       const timestamp = nowIso();
       const id = makeId("api");
       try {
-        const parts = urlParts(input);
+        const url = resolveUrl(input);
         const method = (init.method || input?.method || "GET").toUpperCase();
         const requestHeaders = normalizeHeaders(init.headers || input?.headers);
         const requestBodyPromise = requestBodyText(input, init).then(bodyMetadataFromText);
@@ -203,12 +154,10 @@
               timestamp,
               durationMs: Math.round(performance.now() - startedAt),
               method,
-              url: parts.url,
-              hostname: parts.hostname,
-              path: parts.path,
+              url,
               request: {
                 headers: requestHeaders,
-                query: queryFromUrl(parts.url),
+                query: queryFromUrl(url),
                 ...requestBody
               },
               response: {
@@ -227,19 +176,16 @@
               timestamp,
               durationMs: Math.round(performance.now() - startedAt),
               method,
-              url: parts.url,
-              hostname: parts.hostname,
-              path: parts.path,
+              url,
               request: {
                 headers: requestHeaders,
-                query: queryFromUrl(parts.url),
+                query: queryFromUrl(url),
                 ...requestBody
               },
               response: {
                 status: 0,
                 statusText: error?.message || "Network error",
-                headers: {},
-                redactions: []
+                headers: {}
               }
             });
           }
@@ -298,9 +244,9 @@
           const current = xhrMetadata.get(this);
           if (!current) return;
 
-          let parts;
+          let url;
           try {
-            parts = urlParts(current.requestUrl);
+            url = resolveUrl(current.requestUrl);
           } catch (_error) {
             return;
           }
@@ -321,12 +267,10 @@
             timestamp: current.timestamp,
             durationMs: Math.round(performance.now() - current.startedAt),
             method: current.method,
-            url: parts.url,
-            hostname: parts.hostname,
-            path: parts.path,
+            url,
             request: {
               headers: current.requestHeaders,
-              query: queryFromUrl(parts.url),
+              query: queryFromUrl(url),
               ...requestBody
             },
             response: {

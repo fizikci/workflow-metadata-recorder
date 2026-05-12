@@ -22,6 +22,14 @@ let currentSummary = null;
 let activeView = "timeline";
 let hostSelections = {};
 
+function hostnameFromUrl(url) {
+  try {
+    return new URL(url).hostname;
+  } catch (_error) {
+    return "";
+  }
+}
+
 function isContextInvalidatedError(error) {
   return String(error?.message || error).includes("Extension context invalidated");
 }
@@ -108,7 +116,7 @@ function syncHostSelections(hosts, excludedHostnames) {
 function filteredTimeline() {
   const events = [...(currentSummary?.uiEvents ?? []), ...(currentSummary?.apiCalls ?? [])];
   return events
-    .filter((event) => event.type !== "api.call" || (hostSelections[event.hostname] ?? true))
+    .filter((event) => event.type !== "api.call" || (hostSelections[hostnameFromUrl(event.url)] ?? true))
     .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
 }
 
@@ -156,7 +164,11 @@ function uiEventTitle(event, index) {
 }
 
 function apiCallTitle(event) {
-  return `${event.method} ${event.path || event.url}`;
+  try {
+    return `${event.method} ${new URL(event.url).pathname}`;
+  } catch (_error) {
+    return `${event.method} ${event.url}`;
+  }
 }
 
 function timelineTitle(event, index) {
@@ -170,12 +182,9 @@ function timelineDetail(event) {
       type: event.type,
       method: event.method,
       url: event.url,
-      hostname: event.hostname,
-      path: event.path,
       durationMs: event.durationMs,
       request: event.request,
-      response: event.response,
-      correlation: event.correlation
+      response: event.response
     };
   }
 
